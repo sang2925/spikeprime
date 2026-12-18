@@ -1901,22 +1901,6 @@ function resizeCanvas() {
 // ============================================================================
 
 const btn3d = document.getElementById('btn-3d');
-const sweeperInput = document.getElementById('show-sweeper');
-// The arm is out while the program is running its 'turn C counterclockwise' block (the arm program), or during the
-// step after the push (back 6) in programs that have no arm blocks.
-function armOut() {
-    if (!loadedProgram) return false;
-    const items = loadedProgram.stacks[0].items;
-    const at = items.findIndex((it) => /^C run counterclockwise/.test(it.label));
-    return at >= 0 ? blocksStarted === at + 1 : blocksStarted === 13;
-}
-sweeperInput.addEventListener('change', () => render());
-document.getElementById('btn-zoom-arm').addEventListener('click', () => {   // look at the arm from the front-right
-    if (!view3d) return;
-    const h = state.robotHeading * Math.PI / 180, f = 125, side = 60;   // mm ahead of and to the right of the wheels
-    const x = state.robotX + f * Math.cos(h) + side * Math.sin(h), y = state.robotY + f * Math.sin(h) - side * Math.cos(h);
-    view3d.focus(x, y, 640);
-});
 const view3dEl = document.getElementById('view3d');
 let view3d = null;
 
@@ -1935,8 +1919,7 @@ function update3d() {
         modelState: { m11: missionState.m11 ? 1 : 0, m0607: missionState.m0607 },
         robot: { x: state.robotX, y: state.robotY, headingDeg: state.robotHeading, length: state.robotLength, width: state.robotWidth,
             offset: state.robotOffset || 0, trackWidth: sim.profile.trackWidthMm || 112, wheelDiameter: sim.profile.wheelDiameterMm || 65,
-            parts: sim.body ? sim.body.parts : [],
-            sweeper: sweeperInput.checked ? { pivotX: 125, beamLength: 120, fingerLength: 112, out: armOut() } : null },
+            parts: sim.body ? sim.body.parts : [] },
         path: sim.path,
         showPath: state.pathVisible,
     });
