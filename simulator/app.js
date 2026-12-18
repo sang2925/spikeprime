@@ -1066,7 +1066,6 @@ function updateLocks() {
     btnTestPause.textContent = sim.status === 'paused' ? 'Resume' : 'Pause';
     btnTestStep.disabled = sim.status !== 'paused';
     btnGyroReset.disabled = sim.status === 'running';
-    programFileInput.disabled = active;
     programMoveModeInput.disabled = active;
     drivePresetInput.disabled = active;
     tableWallsInput.disabled = active;
@@ -1464,15 +1463,11 @@ function updateProgramView() {
 }
 
 async function loadProgramFile(file) {
-    if (SimPhysics.isActive(sim)) {
-        programInfo.textContent = `Not opened ${file.name}: press Stop first, then drop the file again.`;
-        programInfo.className = 'warning';
-        return;
-    }
     try {
         const { target, manifest } = await Llsp3.readLlsp3(new Uint8Array(await file.arrayBuffer()));
         const program = WordBlocks.compileProgram(target);
         if (!program.stacks.length) throw new Error('No "when program starts" stack with blocks under it.');
+        SimPhysics.stop(sim);   // a running or paused run would lock the file picker and the placement boxes
         loadedProgram = program;   // replace only after the whole file checked out
         lastRunner = null;
         renderProgramList();
