@@ -1009,15 +1009,7 @@ btnSavePose.addEventListener('click', () => {
 
 btnResetPose.addEventListener('click', () => {
     if (state.startPose) {
-        state.robotX = state.startPose.x;
-        state.robotY = state.startPose.y;
-        state.robotHeading = state.startPose.heading;
-        
-        robotXInput.value = state.robotX.toFixed(1);
-        robotYInput.value = state.robotY.toFixed(1);
-        robotHeadingInput.value = state.robotHeading.toFixed(1);
-        
-        render();
+        btnSimReset.click();   // also stops a running or paused run
     } else {
         startPoseInfo.textContent = 'No start pose saved. Click "Save as Start Pose" first.';
         startPoseInfo.className = 'warning';
@@ -1060,6 +1052,7 @@ function updateLocks() {
     const active = SimPhysics.isActive(sim);
     document.querySelectorAll('#mat-controls input, #robot-controls input, #robot-controls button, #drive-settings input, #drive-settings select')
         .forEach((el) => { el.disabled = active; });
+    btnResetPose.disabled = false;   // works mid-run: it stops the run first
     [testLeftInput, testRightInput, testDurationInput, btnTestStart].forEach((el) => { el.disabled = active; });
     btnTestStop.disabled = !active;
     btnTestPause.disabled = !active;
