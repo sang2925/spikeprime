@@ -1,8 +1,10 @@
-"""Read-only SPIKE 3 hub monitor over BLE. Usage: uv run --with bleak tools/spike_watch.py [seconds]
-Prints battery, yaw, and every motor/sensor port. Never touches program slots."""
+"""Read-only SPIKE 3 hub monitor over BLE. Usage: uv run --with bleak tools/spike_watch.py [seconds] [interval_ms]
+Prints battery, yaw, every motor/sensor port, and PROGRAM START/STOP. Never touches program slots.
+Save a log: add `| tee test-results/<name>.txt` (PowerShell: `| Tee-Object test-results\\<name>.txt`)."""
 import asyncio, sys, time
 import cobs
-from messages import InfoRequest, InfoResponse, DeviceNotificationRequest, DeviceNotification, deserialize
+from messages import (InfoRequest, InfoResponse, DeviceNotificationRequest, DeviceNotification,
+                      ProgramFlowNotification, deserialize)
 from bleak import BleakScanner, BleakClient
 
 SERVICE = "0000fd02-0000-1000-8000-00805f9b34fb"
@@ -11,6 +13,7 @@ TX = "0000fd02-0002-1000-8000-00805f9b34fb"
 PORTS = "ABCDEF"
 MOTOR = {0x30: "medium motor", 0x31: "large motor", 0x41: "small motor"}
 SECONDS = float(sys.argv[1]) if len(sys.argv) > 1 else 10
+INTERVAL_MS = int(sys.argv[2]) if len(sys.argv) > 2 else 500
 
 
 async def main():
@@ -38,15 +41,17 @@ async def main():
                     print("decode error:", e); continue
                 if isinstance(msg, InfoResponse) and not info.done():
                     info.set_result(msg)
+                elif isinstance(msg, ProgramFlowNotification):
+                    print(f"t={time.time() - t0:7.3f}s  PROGRAM {'STOP' if msg.stop else 'START'}", flush=True)
                 elif isinstance(msg, DeviceNotification):
-                    parts = [f"t={time.time() - t0:5.1f}s"]
+                    parts = [f"t={time.time() - t0:7.3f}s"]
                     for name, v in msg.messages:
                         if name == "Battery":
                             parts.append(f"battery={v[1]}%")
                         elif name == "IMU":
                             parts.append(f"yaw={v[3] / 10:+.1f}")  # [INFERENCE] decidegrees
                         elif name == "Motor":
-                            parts.append(f"{PORTS[v[1]]}:{MOTOR.get(v[2], hex(v[2]))} pos={v[6]} abs={v[3]} spd={v[5]}")
+                            parts.append(f"{PORTS[v[1]]}:{MOTOR.get(v[2], hex(v[2]))} pos={v[6]} abs={v[3]} pwr={v[4]} spd={v[5]}")
                         elif name != "5x5":  # 5x5 = hub screen pixels, no port
                             parts.append(f"{PORTS[v[1]]}:{name}")
                     print("  ".join(parts), flush=True)
@@ -55,7 +60,7 @@ async def main():
         await client.write_gatt_char(RX, cobs.pack(InfoRequest().serialize()), response=False)
         i = await asyncio.wait_for(info, 5)
         print(f"Firmware {i.firmware_major}.{i.firmware_minor}.{i.firmware_build}", flush=True)
-        await client.write_gatt_char(RX, cobs.pack(DeviceNotificationRequest(500).serialize()), response=False)
+        await client.write_gatt_char(RX, cobs.pack(DeviceNotificationRequest(INTERVAL_MS).serialize()), response=False)
         await asyncio.sleep(SECONDS)
 
 
