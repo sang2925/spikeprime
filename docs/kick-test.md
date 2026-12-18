@@ -9,7 +9,17 @@ Two slot-19 test programs built from `competition/Leaf cutters v2 same gyro.llsp
 
 Both open in the SPIKE app with no errors (checked 2026-12-18). Neither has run on the robot.
 
-## How to run
+## Automatic run (no hands)
+
+`tools/kick_auto.py` starts the slot-19 program over Bluetooth again and again, stops every second run part-way (like the centre button), logs both drive motors every 50 ms, and prints which starts turned a wheel backward, grouped by how the previous run ended.
+
+1. Once: prop the robot up so the back wheels spin freely (it drives 55 cm per run, so it can't stay on the floor).
+2. Once: in the SPIKE app open `kick-test-leaf.llsp3`, check it shows slot 19, download, then quit the app.
+3. Run `uv run --with bleak tools/kick_auto.py` (20 runs, about 2 minutes). It only starts and stops slot 19; it never uploads or clears anything and refuses slots 0-9.
+
+Output: a table (run, previous run, A and B degrees backward, kick yes/no), a summary such as `finished: 0/10, stopped: 6/10`, and a CSV log in `test-results/`. It measures wheel angle from the motors' absolute position, so a counter reset at program start can't look like a kick. Limit: with the wheels in the air there is no robot weight, so a "no kick" result there does not clear the floor case.
+
+## How to run by hand
 
 Needs about 1 m of clear floor in front of the robot. No mat needed.
 
