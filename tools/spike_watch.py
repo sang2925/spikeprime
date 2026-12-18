@@ -1,6 +1,6 @@
 """Read-only SPIKE 3 hub monitor over BLE. Usage: uv run --with bleak tools/spike_watch.py [seconds] [interval_ms]
-Prints battery, yaw, every motor/sensor port, and PROGRAM START/STOP. Never touches program slots.
-Save a log: add `| tee test-results/<name>.txt` (PowerShell: `| Tee-Object test-results\\<name>.txt`)."""
+Prints battery, yaw, every motor/sensor port, and PROGRAM START/STOP (with the battery % at that moment). Never touches program slots.
+Save a log: add `| tee kick-watch.txt` (PowerShell: `| Tee-Object kick-watch.txt`)."""
 import asyncio, sys, time
 import cobs
 from messages import (InfoRequest, InfoResponse, DeviceNotificationRequest, DeviceNotification,
@@ -29,8 +29,10 @@ async def main():
         buf = bytearray()
         info = asyncio.get_running_loop().create_future()
         t0 = time.time()
+        battery = None   # last battery % reported, shown on PROGRAM START/STOP lines
 
         def on_data(_, data):
+            nonlocal battery
             buf.extend(data)
             while 0x02 in buf:  # 0x02 ends a frame; frames may arrive split
                 i = buf.index(0x02)
@@ -42,11 +44,12 @@ async def main():
                 if isinstance(msg, InfoResponse) and not info.done():
                     info.set_result(msg)
                 elif isinstance(msg, ProgramFlowNotification):
-                    print(f"t={time.time() - t0:7.3f}s  PROGRAM {'STOP' if msg.stop else 'START'}", flush=True)
+                    print(f"t={time.time() - t0:7.3f}s  PROGRAM {'STOP' if msg.stop else 'START'}  battery={battery}%", flush=True)
                 elif isinstance(msg, DeviceNotification):
                     parts = [f"t={time.time() - t0:7.3f}s"]
                     for name, v in msg.messages:
                         if name == "Battery":
+                            battery = v[1]
                             parts.append(f"battery={v[1]}%")
                         elif name == "IMU":
                             parts.append(f"yaw={v[3] / 10:+.1f}")  # [INFERENCE] decidegrees

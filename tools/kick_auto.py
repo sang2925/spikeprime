@@ -46,6 +46,7 @@ async def run(runs, slot):
     if hub is None:
         sys.exit("NO HUB FOUND (quit the SPIKE app, press the hub's Bluetooth button)")
     samples, angle, last_abs = [], {}, {}   # samples: (t, A deg, B deg, A power, B power)
+    battery = {}   # "pct": last battery % the hub reported
     waiting, stopped = {}, asyncio.Event()
     t0 = time.monotonic()
     async with BleakClient(hub) as client:
@@ -63,6 +64,8 @@ async def run(runs, slot):
                 if isinstance(msg, DeviceNotification):
                     power = {}
                     for name, v in msg.messages:
+                        if name == "Battery":
+                            battery["pct"] = v[1]
                         if name == "Motor" and v[1] in (PORT_A, PORT_B):
                             p = v[1]
                             angle[p] = angle.get(p, 0) + (wrap_step(last_abs[p], v[3]) if p in last_abs else 0)
@@ -97,7 +100,7 @@ async def run(runs, slot):
         starts = []   # (run, t, how it ended)
         for n in range(1, runs + 1):
             stopped.clear()
-            t = time.monotonic() - t0
+            t, pct = time.monotonic() - t0, battery.get("pct")
             if not (await request(ProgramFlowRequest(stop=False, slot=slot), ProgramFlowResponse)).success:
                 sys.exit(f"hub refused to start slot {slot}: is the test program downloaded there?")
             if n % 2 == 0:
@@ -111,7 +114,7 @@ async def run(runs, slot):
                     ended = "timed out"
             if not stopped.is_set():
                 await request(ProgramFlowRequest(stop=True, slot=slot), ProgramFlowResponse)
-            starts.append((n, t, ended))
+            starts.append((n, t, ended, pct))
             print(f"run {n}/{runs}: {ended}", flush=True)
             await asyncio.sleep(PAUSE_S)
 
@@ -119,20 +122,19 @@ async def run(runs, slot):
     log = os.path.join("test-results", time.strftime("kick-auto-%Y%m%d-%H%M%S.csv"))
     with open(log, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["t_s", "A_deg", "B_deg", "A_power", "B_power", "run_started"])
-        started = {round(t, 3): n for n, t, _ in starts}
+        w.writerow(["t_s", "A_deg", "B_deg", "A_power", "B_power", "run_started", "battery_pct"])
         for s in samples:
-            w.writerow([f"{s[0]:.3f}", *s[1:], ""])
-        for t, n in started.items():
-            w.writerow([f"{t:.3f}", "", "", "", "", n])
+            w.writerow([f"{s[0]:.3f}", *s[1:], "", ""])
+        for n, t, _, pct in starts:
+            w.writerow([f"{t:.3f}", "", "", "", "", n, pct])
 
-    print("\nrun  previous run   A back  B back  kick")
+    print("\nrun  battery  previous run   A back  B back  kick")
     tally = {}
-    for n, t, _ in starts:
+    for n, t, _, pct in starts:
         prev = starts[n - 2][2] if n > 1 else "none (first)"
         b = backward(samples, t)
         kick = "no data" if b is None else "YES" if b[0] <= -KICK_DEG or b[1] >= KICK_DEG else "no"
-        print(f"{n:>3}  {prev:<13} " + ("    -       -  " if b is None else f"{b[0]:>6}  {b[1]:>+6}  ") + kick)
+        print(f"{n:>3}  {pct if pct is not None else '?':>6}%  {prev:<13} " + ("    -       -  " if b is None else f"{b[0]:>6}  {b[1]:>+6}  ") + kick)
         k = tally.setdefault(prev, [0, 0])
         k[0] += kick == "YES"; k[1] += kick != "no data"
     print("\nkicks by how the previous run ended:", ", ".join(f"{p}: {k}/{c}" for p, (k, c) in tally.items()))
