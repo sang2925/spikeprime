@@ -18,7 +18,7 @@ Word Blocks programs, notes and tools for an FLL team's SPIKE Prime robot (stock
 
 ## Hub rules
 
-- Slot 0 and the competition slots are protected. Temporary tests go in slot 19.
+- **Never touch slots 0-9.** They hold the competition programs. Temporary tests go in slot 19.
 - Keep the `BA` movement pair. Do not swap cables.
 - Uploads, slot clears and robot motion need the coach's explicit go-ahead.
 - Change one number at a time and log each run.

@@ -11,11 +11,28 @@ The students are 10–12 years old. Explain things in plain words. Use short sen
 
 Create actual files when asked. Do not give only a plan when the task is to build or edit something.
 
-## Start here (status at end of 2026-10-21)
+## Start here (status 2026-12-18)
 
-Read this first in a new session. Details are in sections 4 and 14.
+Read this first in a new session. Details are in sections 4, 14 and 18. Older "Newest" entries below are kept as history; where they disagree with this first block, this block wins.
 
-**Newest (2026-11-03): competition programs.** `competition/` holds the programs the team runs at a tournament, one per hub slot: `R1 Mission 7.llsp3` (slot 1) and `R2 Mission 11.llsp3` (slot 2), split from the coach's working `110226-mission7-11.llsp3` (details in the first bullet below). Both use plain `move` blocks, the fixed `Gyro Turn` My Block and motor D for the arm. The coach reports the source program works; the assistant has not seen them run. Run sheet for the coach: `docs/competition.md` (start positions still to be filled in). `Team Template.llsp3` now has one `Gyro Turn` (the fixed one). The Missions 6-7-11 work below (`gyro-mission6-7-11_*`) is the older route and is not in the competition folder.
+**Current state (2026-12-18).**
+
+- **NEVER touch hub slots 0-9** (coach, 2026-12-18: all used for competition). No download, upload, clear or overwrite there, not even with a copy of the same program. Tests go in slot 19 only. `tools/spike_run.py` refuses slots 0-9.
+- **Competition programs** (`competition/`, the coach's own Word Blocks files, saved 2026-12-01 to 12-14; never edit them). Hub slots from the coach on 2026-12-18; manifest slots read by the assistant:
+
+  | File | SPIKE name | Manifest slot | Hub slot (coach) |
+  |---|---|---|---|
+  | `120126-R1 Mission 7.llsp3` | R1 Mission 7 | 7 | **7, mycelium** |
+  | `Leaf cutters.llsp3`, `Leaf cutters v2 same gyro.llsp3` | Leaf cutters / Leaf cutters v2 | 8 / 8 | **8, leafcutter** (which of the two is on the hub: not known) |
+  | `120126-R2 Mission 11.llsp3` | R2 Mission 11 | 9 | **9, window** |
+  | `120326vine.llsp3`, `120326vine final.llsp3` | vine / vine final | 3 / 5 | not named by the coach |
+
+  Every main stack starts `when program starts -> set movement motors BA -> set movement speed 50 -> move forward N` (R1 50, R2 10, Leaf 55; vine instead starts at speed 100, forward about 13.1). Gyro Turn variants: R1 and R2 have the fixed turn (wait 0.05, `>` abs - 1) with no timer; Leaf v2 adds a 3 s timer; Leaf v1 and both vine files use the old `=` version with no wait (can hang). Both Leaf files also carry an empty second `when program starts` and loose stacks, for example (`set movement motors AB -> forward 55 -> back 55`, `CD -> forward 25`, `BA -> forward 35 -> back 35`), which only run when clicked in the app. Hub name in the Leaf v2 manifest: `cool guys`. The 2026-11-03 R1/R2 split files (slots 1 and 2) were moved to `archived-llsp3/` by the coach (commit `b5db9a4`); **`docs/competition.md` still describes slots 1 and 2 and is stale.**
+- **Layout:** the only `.llsp3` files at the root are the kick tests. `Team Template.llsp3`, `turn-test.llsp3`, `gyro-mission6-7-11_simpleturn.llsp3`, `gyroturn-route.llsp3` and every older program are in `archived-llsp3/` (coach's moves, 2026-11-03 and 2026-12-18). Root paths for those files elsewhere in this document now mean `archived-llsp3/`.
+- **Open issue: backward kick at program start** (section 18, "Start kick"). About 60% of starts, seen most on Leaf cutters, motor-driven, 1-3 cm. No video or log of it yet. Test files built 2026-12-18: `kick-test-leaf.llsp3`, `kick-test-leaf-staged.llsp3` (slot 19) and `tools/kick_test_leaf.py`; how to run: `docs/kick-test.md`. Nothing has run on the robot.
+- **README.md** was rewritten on 2026-12-18 for adults (coach: generic, not for the students): layout, hub rules, commands.
+
+**Newest (2026-11-03): competition programs.** (Superseded 2026-12-18: these files are now in `archived-llsp3/`; see the first block.) `competition/` holds the programs the team runs at a tournament, one per hub slot: `R1 Mission 7.llsp3` (slot 1) and `R2 Mission 11.llsp3` (slot 2), split from the coach's working `110226-mission7-11.llsp3` (details in the first bullet below). Both use plain `move` blocks, the fixed `Gyro Turn` My Block and motor D for the arm. The coach reports the source program works; the assistant has not seen them run. Run sheet for the coach: `docs/competition.md` (start positions still to be filled in). `Team Template.llsp3` now has one `Gyro Turn` (the fixed one). The Missions 6-7-11 work below (`gyro-mission6-7-11_*`) is the older route and is not in the competition folder.
 
 **Newest (2026-10-25): coach's wheel photos and two runs of `gyro-mission6-7-11_routefix_creep_push28`.** Files: `videos/IMG_7453.MOV` (run 1), `videos/IMG_7454.MOV` (run 2), photos in `test-results/run-2026-10-25/` (all git-ignored). Read by eye from frames (handheld camera, no homography, so no measured poses).
 - **Underside photos (tape measure, about ±5 mm; coach marked the drive wheels as the BACK):** back of the robot to drive axle about **53 mm**, so body offset about 92 - 53 = **39 mm** (the 2026-10-23 video fit said 8 ± 6, which assumed the robot spins about its drive axle). Track width about 113 mm (sim 112 kept). No ball caster: a second axle of two grey tyre-less wheels about 82 mm ahead of the drive axle.
@@ -130,8 +147,8 @@ Before making new claims:
 - Save retained notes, scripts, tests, edited project copies, and screenshots inside this project directory or its subdirectories.
 - Do not use `/tmp` for anything that must be kept.
 - Never modify an original `.llsp3` file.
-- Save changes as a suffixed copy, such as `_turnfix.llsp3`, with a matching `.md` explanation in `docs/` (the `.llsp3` files stay at the project root).
-- Start every new mission from a copy of `Team Template.llsp3`.
+- Save changes as a suffixed copy, such as `_turnfix.llsp3`, with a matching `.md` explanation in `docs/` (new working copies go at the project root; older programs live in `archived-llsp3/`).
+- Start every new mission from a copy of `archived-llsp3/Team Template.llsp3`.
 - Preserve the team's `BA` movement-pair setting.
 - Do not swap cables.
 - Do not add configuration variables or a `check gyro` My Block unless the user asks.
@@ -142,10 +159,12 @@ Before making new claims:
 - Before physical testing, confirm the hub, program, slot, clear space, and user readiness.
 - Obtain explicit approval before uploads, slot clearing, or robot motion.
 - A read-only connection is not permission to move the robot.
-- Protect slot 0.
+- Never touch slots 0-9 (coach, 2026-12-18: all used for competition). No download, upload, clear or overwrite there.
 - Use slot 19 for approved temporary tests.
 - Clear slot 19 only with approval.
-- The gyro mission is designated for slot 1. Confirm before overwriting it.
+- Known competition slots (coach, 2026-12): 7 mycelium, 8 leafcutter, 9 window; the rest of 0-9 is in use too. (Until 2026-11 the gyro mission was designated slot 1; the 0-9 rule replaces that.)
+- A copied `.llsp3` keeps its source's slot in `manifest.json`. Check the slot shown in the SPIKE app before downloading any copy.
+- `tools/spike_run.py` clears its slot before uploading; check what is in slot 19 first.
 - Ask the user to close a project in other SPIKE sessions before editing its working copy.
 - Quit the SPIKE app before Bluetooth hub connections.
 
@@ -179,6 +198,8 @@ For missing facts, use clearly labeled placeholders or ask a specific question.
 
 The following records were supplied by the user and are dated 2026-10-14 unless noted otherwise.
 
+**Layout update (2026-12-18):** the coach replaced the `competition/` files with the programs listed in "Start here" (slots 7, 8, 9; file names no longer follow `R<run> <mission>`) and moved the old R1/R2 split files and `Team Template.llsp3` to `archived-llsp3/`. `README.md` is now a short adult-facing page (not the kid-friendly front page described below). New: `docs/kick-test.md`, `kick-test-leaf*.llsp3` at the root, and the tools in the table below.
+
 **Layout update (2026-11-03):** `competition/` (new) holds only the programs run at a tournament, named `R<run> <mission>` with the run number = hub slot. Drafts stay at the root or in `archived-llsp3/`.
 
 **Layout update (2026-10-26, coach asked to clean up the notes):** `docs/` now holds only the current notes (`gyro-mission6-7-11_simpleturn.md`, `turn-test.md`, the Mission 7 arm guide and blueprint); `docs/reference/` the Prime Lessons guides (`.md` and `.pdf`); `docs/investigations/` `route-from-video.md/.png`, `mission6-7-11-routes.png`, `turn-creep-investigation.md`; `docs/archive/` every older program's notes and the old cheat sheet. Programs at the root: `gyro-mission6-7-11_simpleturn`, `turn-test`, `Team Template`; s36, slowturn and the arm file moved to `archived-llsp3/`. Paths written elsewhere in this file are from before the move; look in those subfolders. All moves with `git mv`, contents unchanged.
@@ -191,8 +212,14 @@ The following records were supplied by the user and are dated 2026-10-14 unless 
 | `Harrison_Lucas_Kai_leafcutter_uncover_turnfix.llsp3` | Turn-fix working copy. New `turn` My Block. Main program still uses `BA`. Do not change `BA`. |
 | `Harrison_Lucas_Kai_leafcutter_uncover_turnfix.md` | Student explanation of the turn fix. Keep it matched to the actual working copy. |
 | `Harrison_Lucas_Kai_leafcutter_gyro.llsp3` | Gyro mission built from Team Template. See the conversion notes below. Designated slot 1. |
-| `Team Template.llsp3` | Starting point for every new mission. Includes `BA`, speed 50, the `turn`, `straight` and `Gyro Turn` My Blocks, and explanatory comments. Template slot is 19. Since 2026-10-26 its turn is a constant 12% (old one: `archived-llsp3/Team Template_fast_turn.llsp3`). Since 2026-11-02 `Gyro Turn` is the fixed 15% gyro turn (old photo version removed; backup in `test-results/backups/`). |
-| `competition/R1 Mission 7.llsp3`, `competition/R2 Mission 11.llsp3` | Added 2026-11-03. The tournament programs, slots 1 and 2, split from `archived-llsp3/110226-mission7-11.llsp3` (the coach's working file, keep unchanged) by `tools/split_mission7_11.py`. Run sheet: `docs/competition.md`. |
+| `archived-llsp3/Team Template.llsp3` | (At the root until 2026-11-03, in `competition/` until 2026-12-18.) Starting point for every new mission. Includes `BA`, speed 50, the `turn`, `straight` and `Gyro Turn` My Blocks, and explanatory comments. Template slot is 19. Since 2026-10-26 its turn is a constant 12% (old one: `archived-llsp3/Team Template_fast_turn.llsp3`). Since 2026-11-02 `Gyro Turn` is the fixed 15% gyro turn (old photo version removed; backup in `test-results/backups/`). |
+| `competition/*.llsp3` | Since 2026-12-18: the coach's tournament programs (table in "Start here"). Never edit. |
+| `archived-llsp3/R1 Mission 7.llsp3`, `archived-llsp3/R2 Mission 11.llsp3` | Added 2026-11-03 in `competition/` (slots 1 and 2), split from `archived-llsp3/110226-mission7-11.llsp3` by `tools/split_mission7_11.py`; moved to `archived-llsp3/` by the coach on 2026-12-18. |
+| `kick-test-leaf.llsp3`, `kick-test-leaf-staged.llsp3` | Added 2026-12-18. Slot 19. Leaf cutters v2's first four blocks (BA, speed 50, forward 55) plus its empty second start hat, ending by themselves; the staged one adds `wait 1 seconds` after each of the first three blocks. Built by `python3 -I tools/build_kick_test.py <source> <out> <name> [--staged]` (refuses to overwrite; checks the prefix and BA; reopens and lists what runs). Both opened in SPIKE with no errors (`test-results/spike-open/kick-test-leaf*/`). Not robot-tested. |
+| `tools/kick_test_leaf.py` | Added 2026-12-18. Hub Python version of the kick test for `spike_run.py` slot 19: pair B+A, 1 s wait (`PAUSE_MS`), move 1131 degrees (55 cm at 17.5 cm per rotation) at 525 deg/s (50% of the 1050 estimate); logs A/B relative position and speed every 10 ms until 0.6 s into the move, then prints `KICK: ...` or `no kick`. Smoke-run on the Mac with fake hub modules only; `time.ticks_ms` on the hub is unverified. |
+| `docs/kick-test.md` | Added 2026-12-18. How to run the kick tests (floor, no mat; alternate finished and stopped runs; first start after power-on) and a log table. |
+| `tools/video_breakdown.py`, `tools/test_video_breakdown.py` | Added 2026-12-18. `python3 tools/video_breakdown.py <video> [seconds ...] [--crop lower\|full] [--fps N]`: writes `<video>_frames/overview.png` (1 fps) and `event_<t>s.png` (1.5 s around each time, 10 fps, lower 55% crop by default) with timestamps drawn by the script (Homebrew ffmpeg here has no drawtext); without times it uses audio loudness spikes. Forces 8-bit RGB (iPhone HDR exports are 10-bit). Standard library plus ffmpeg/ffprobe. Test: `cd tools && python3 test_video_breakdown.py`. |
+| `videos/drift-2026-12-18/` | Added 2026-12-18 (git-ignored). `IMG_7462/7463/7464.MOV` and `0065FC43-….mov` are 2026-10-25 recordings (QuickTime creation date; hub shows 19; `0065…` is an HDR re-export of `IMG_7464`), not new footage. `IMG_8460.jpeg` / `IMG_8461.jpeg` (2026-12-10): current robot from below and above; resized copies in `test-results/drift-2026-12-18/`. |
 | `gyroturn-route.llsp3` | Added 2026-11-02. The coach's photo program (plain moves and Gyro Turn) with the fixed Gyro Turn; built by `tools/build_gyroturn_route.py`. Slot 19. |
 | `docs/competition.md` | Added 2026-11-03. One-page run sheet: run order, slots, start positions, attachment, competition-day checklist. |
 | `Straight Test.llsp3` | User moved it to Trash on 2026-10-14. Do not assume it is present. The tested helper remains in the template and gyro mission. |
@@ -358,6 +385,8 @@ Recorded signs with `BA`:
 - Hub buttons reportedly showed only slot 0.
 
 These are dated observations, not current live readings.
+
+2026-12-14: the Leaf cutters v2 manifest records the connected hub as `cool guys` (a different name from `a`; whether it is the same hub is not known). 2026-12-18: the coach reports slots 7, 8 and 9 hold the competition programs. Firmware not re-read since 2026-10-14.
 
 ## 7. Calibrated straight My Block
 
@@ -1346,16 +1375,19 @@ Prefer the recorded Bluetooth workflow unless asked to troubleshoot USB.
 Commands:
 
 ```bash
-uv run --with bleak tools/spike_watch.py 10
+uv run --with bleak tools/spike_watch.py 10            # read-only; optional 2nd arg = interval ms (default 500)
 uv run --with bleak tools/spike_run.py 19 tools/test_forward.py
+uv run --with bleak tools/spike_run.py 19 tools/kick_test_leaf.py 3.5   # 3rd arg: stop after N s
 uv run --with bleak tools/spike_run.py 19 clear
 ```
 
 Inspect scripts before relying on their behavior.
 
-`spike_run.py` overwrites its selected slot and may execute motion.
+`spike_run.py` clears its selected slot, uploads, starts the program from the PC and may execute motion. It prints the program's console output; a program started from the hub button prints nowhere.
 
-Never substitute slot 0.
+`spike_watch.py` (updated 2026-12-18, commit `67fa909`): prints per motor `pos`, `abs`, `pwr`, `spd` (DeviceMotor fields per LEGO's spike-prime-docs: absolute position, applied power -10000..10000, speed -100..100, position), `PROGRAM START` / `PROGRAM STOP` lines, and times in ms. Times are PC receipt times, not hub sample times. Not yet checked on the hub: whether a 50 ms interval is honoured and whether START is sent for a program started from the hub button. Only one BLE client at a time: do not run it together with `spike_run.py` or the SPIKE app. On Windows PowerShell save a log with `| Tee-Object test-results\<name>.txt`.
+
+Never use slots 0-9 (all competition, 2026-12-18); `spike_run.py` refuses them.
 
 ### Recorded test scripts
 
@@ -1455,6 +1487,29 @@ Possible explanations for earlier backward driving include cable changes or a lo
 Investigation 2026-10-23 (assistant; simulation, video and file evidence only, no robot): `docs/turn-creep-investigation.md`. Summary: (a) real backward wheel roll: the code never commands it in any turn (regression test), and the floor replay saw none. Unlikely. (b) Sliding from unequal wheels: 1 cm of creep in `turn 67` needs the wheels about 12-15 % apart. Possible, less likely. (c) Overshoot rotates rather than slides, but more overshoot means more contact. (d) Contact: the simulated `turn 67` brings the robot's front to the D2-dock outline (where the green-and-black model sits) in 71 of 180 plausible runs, if plain moves go about 17 % further than typed (1 of 180 if they go as typed). The video shows the corner right beside that model, and `turn 67` taking about 2.9 s against 0.78 s simulated. Leading explanation, medium confidence. Next: the A/B contact test in that doc.
 
 Update 2026-10-23 (video measurement, `docs/route-from-video.md`): the creep is real and large. The robot centre moved about 15 cm back during `turn 67` (9.7 s to 12.6 s), while the frames show the front-right corner pressed against the green and black model. The team's route depended on it. `gyro-mission6-7-11_routefix` and `_routefix_creep` avoid the contact. Later the same day `turn 85` also showed a 6.5 cm slide with no contact, so fast-starting turns slide too (see "Start here").
+
+### Start kick (2026-12-18, open)
+
+Coach report (2026-12-18): when a program starts (at the start chime) the robot jerks BACKWARD about 1-3 cm on roughly 60% of starts, noticed most on Leaf cutters (slot 8). Motor-driven, not rolling. It also happens when started from the app with hands off. Ruled out by the coach: a button-press nudge, lifting vs rolling the robot onto the start, power-cycling the hub, cleaning the wheels. This is a different problem from the `turn 67` slide above, which happens mid-run.
+
+Evidence so far (assistant, read-only):
+
+- No block before the first move commands backward motion in any competition program ("Start here").
+- No recording of the kick yet. The videos shared on 2026-12-18 were 2026-10-25 runs; at Start they show no visible backward motion (about ±1 cm, handheld camera).
+- 1-3 cm is about 18-53 degrees of wheel turn at 17.6 degrees per cm, with A negative and/or B positive.
+- Not yet answered by the coach: does it follow runs that finished, or runs stopped with the button? Does it happen on the first start after power-on?
+
+Plan, revised after an independent review (reviewer subagent on GPT 6.2 Astra, 2026-12-18; nothing run yet; every step needs the coach's approval):
+
+1. Floor, no mat, `kick-test-leaf.llsp3` in slot 19: power-cycle, then 10 starts alternating natural finish and a centre-button stop mid-move, filmed at wheel height with tape behind a wheel; optionally `spike_watch.py 900 50` at the same time. Steps and log table: `docs/kick-test.md`.
+2. If it kicks: `kick-test-leaf-staged.llsp3`. A kick about 1, 2 or 3 s after Start follows the start itself, `set movement motors` or `set movement speed`.
+3. `tools/kick_test_leaf.py` through `spike_run.py` (finish, and stopped with a `3.5` s limit). Kicks too: the cause is below Word Blocks (motors or firmware). Never kicks: it is in how Word Blocks starts the motors.
+4. If the cut-down test never kicks: add the rest of Leaf cutters back step by step, and get the coach's exact launch history.
+5. Wheels-in-the-air runs only as a comparison: they cannot show the body moving and they change the motor load.
+
+Review points kept: 0 kicks in 20 starts is not proof of a fix (the rate could still be up to about 1 in 7); try a fix only after the kick can be produced on demand; `spike_run.py` clears slot 19 before uploading.
+
+Hypotheses, ranked, none proven: (1) state left by the previous run (a motor still holding a position target or braking); (2) a short pulse at pairing or at the start of the first move; (3) mechanical take-up or weight shift; (4) something only in Leaf cutters (its empty second start hat, or which version is on the hub).
 
 ## 19. Official mission evidence
 
@@ -1643,4 +1698,6 @@ Set up on 2026-10-21:
 - Pushed: `origin/main` was at `c0ae73e` on 2026-10-21 and matched the local branch (user pushed; `ssh -T git@github-sang2925` answers "Hi sang2925!"). Whether the GitHub repo is private was not checked by the assistant; confirm in the repo settings.
 - `.gitignore`: `.DS_Store`, `__pycache__/`, `*.pyc`, `node_modules/`, `*.tmp`, `simulator/test-results/*`, (2026-10-21) `videos/` and `test-results/`, and (2026-10-23) `.playwright-mcp/` (the Playwright MCP writes its logs there).
 - The user commits and pushes manually. Uncommitted at the end of 2026-10-21: the simulator changes, the gyro-mission6-7-11 files and tools, `samples/`, and AGENTS.md.
+- 2026-12-18: the assistant committed `67fa909` (spike_watch) at the user's request; the user committed `f68cd65` (README, video tools). Uncommitted at the end of the session: the kick-test files, `tools/build_kick_test.py`, `tools/kick_test_leaf.py`, `docs/kick-test.md`, this file. The team also works from a Windows PC (`C:\Users\angda\...`), so tools must be pushed and pulled to reach it.
+- `.omp/config.yml` (local omp model settings) is ignored through `.git/info/exclude`, not `.gitignore`, so it never reaches the public repo.
 ````

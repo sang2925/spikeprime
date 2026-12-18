@@ -1,7 +1,7 @@
 """Upload a SPIKE 3 Python file to a slot, run it, print its console output.
-Usage: uv run --with bleak tools/spike_run.py <slot 0-19> <program.py> [max_seconds]
-       uv run --with bleak tools/spike_run.py <slot 0-19> clear     (erase that slot only)
-OVERWRITES the program in that slot."""
+Usage: uv run --with bleak tools/spike_run.py <slot 10-19> <program.py> [max_seconds]
+       uv run --with bleak tools/spike_run.py <slot 10-19> clear     (erase that slot only)
+OVERWRITES the program in that slot. Slots 0-9 hold competition programs and are refused."""
 import asyncio, sys
 import cobs
 from crc import crc
@@ -15,6 +15,8 @@ SERVICE = "0000fd02-0000-1000-8000-00805f9b34fb"
 RX = "0000fd02-0001-1000-8000-00805f9b34fb"
 TX = "0000fd02-0002-1000-8000-00805f9b34fb"
 slot, path = int(sys.argv[1]), sys.argv[2]
+if not 10 <= slot <= 19:  # 0-9 hold competition programs (coach, 2026-12-18)
+    sys.exit(f"slot {slot} refused: slots 0-9 are competition programs, use 10-19 (tests: 19)")
 limit = float(sys.argv[3]) if len(sys.argv) > 3 else 30
 program = None if path == "clear" else open(path, "rb").read()
 

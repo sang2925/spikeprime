@@ -10,7 +10,7 @@ This skill is the short version: how the pieces fit, the commands, and the traps
 
 ## Ground rules (never skip)
 
-- **Robot and hub:** no uploads, slot changes, Bluetooth or motion without the coach's explicit OK for that action. Test slot is **19**. Slot 0 is protected.
+- **Robot and hub:** no uploads, slot changes, Bluetooth or motion without the coach's explicit OK for that action. Test slot is **19**. **Never touch slots 0-9** (all competition programs).
 - **Movement pair stays BA.** Keep typed-in numbers; change one number at a time.
 - **Never edit an original `.llsp3`.** Make a suffixed copy (by script), keep its `.md` notes in `docs/`.
 - **Label evidence:** file inspected / SPIKE app opened / simulated / video / robot-tested. Never call a simulation or an app check a robot result.
