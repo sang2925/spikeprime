@@ -3,11 +3,21 @@ and reports which starts turned a wheel backward. Nothing to press on the hub.
 
 Setup once: prop the robot up so the back wheels spin freely, download the test program to slot 19
 (SPIKE app: open kick-test-leaf.llsp3, check it shows slot 19, download), then quit the SPIKE app.
-Usage: uv run --with bleak tools/kick_auto.py [runs] [slot]      (defaults: 20 runs, slot 19)
-Odd runs finish by themselves; even runs are stopped STOP_AFTER_S after the start (like the centre button).
-Only starts and stops the chosen slot: never uploads or clears anything. Slots 0-9 are refused.
-Log: test-results/kick-auto-<date>-<time>.csv (time, A and B degrees turned, A and B power)."""
-import asyncio, csv, os, sys, time
+Usage: uv run --with bleak tools/kick_auto.py [runs] [slot] [--mode clean|alternating] [--tag LABEL] [--after-power-on]
+       (defaults: 20 runs, slot 19, --mode clean)
+--mode clean (default): every run finishes by itself (back-to-back clean runs).
+--mode alternating: odd runs finish by themselves; even runs are stopped STOP_AFTER_S after the start
+  (like the centre button). Optional only: the coach reported on 2026-12-18 that kicks did NOT follow
+  runs stopped with the button.
+--tag LABEL: free label written to the CSV and the summary, e.g. --tag floor or --tag after-power-on.
+--after-power-on: same as --tag after-power-on. Turn the hub off and on just before running, to test
+  whether the first start after power-on kicks. The script cannot power-cycle the hub itself.
+Battery % is recorded as background information only.
+Reports wheel A and wheel B separately.
+Only starts and stops slot 19. Never uploads or clears anything.
+Log: test-results/kick-auto-<date>-<time>.csv (time, A and B degrees turned, A and B power, run start,
+battery %, tag), rows in time order. To keep a log, copy it to docs/investigations/logs/ (tracked by git)."""
+import argparse, asyncio, csv, os, sys, time
 import cobs
 from messages import (InfoRequest, InfoResponse, DeviceNotificationRequest, DeviceNotification, ProgramFlowRequest,
                       ProgramFlowResponse, ProgramFlowNotification, deserialize)
@@ -29,6 +39,19 @@ def wrap_step(last, now):
     return (now - last + 180) % 360 - 180
 
 
+def stop_planned(mode, n):
+    """True if run n is stopped part-way on purpose (only in alternating mode: even runs)."""
+    return mode == "alternating" and n % 2 == 0
+
+
+def end_state(planned_stop, ended_by_itself):
+    """How a run ended: finished, stopped (planned stop in alternating mode), or timeout_stopped
+    (not finished within FINISH_TIMEOUT_S, then stopped by command)."""
+    if ended_by_itself:
+        return "finished"
+    return "stopped" if planned_stop else "timeout_stopped"
+
+
 def backward(samples, t_start):
     """(A, B) backward turn in degrees in the window after t_start, from the last reading before it; None if no data.
     A backward is negative, B backward is positive. Uses absolute angles, so a position reset at program start can't fake a kick."""
@@ -40,7 +63,33 @@ def backward(samples, t_start):
     return min(0, min(s[1] - a0 for s in window)), max(0, max(s[2] - b0 for s in window))
 
 
-async def run(runs, slot):
+def wheel_summary(results):
+    """results: list of (A back, B back) or None. Per-wheel counts and worst backward degrees."""
+    data = [r for r in results if r is not None]
+    a_kicks = [r[0] for r in data if r[0] <= -KICK_DEG]
+    b_kicks = [r[1] for r in data if r[1] >= KICK_DEG]
+    return {
+        "runs": len(data),
+        "A_kicks": len(a_kicks), "A_worst": min([r[0] for r in data], default=0),
+        "B_kicks": len(b_kicks), "B_worst": max([r[1] for r in data], default=0),
+        "both": sum(1 for r in data if r[0] <= -KICK_DEG and r[1] >= KICK_DEG),
+        "either": sum(1 for r in data if r[0] <= -KICK_DEG or r[1] >= KICK_DEG),
+        "A_only": sum(1 for r in data if r[0] <= -KICK_DEG and r[1] < KICK_DEG),
+        "B_only": sum(1 for r in data if r[0] > -KICK_DEG and r[1] >= KICK_DEG),
+    }
+
+
+def csv_rows(samples, starts, tag):
+    """All CSV rows in time order: motor samples, plus one marker row per run start."""
+    rows = [(s[0], 1, [f"{s[0]:.3f}", *s[1:], "", "", ""]) for s in samples]
+    rows += [(t, 0, [f"{t:.3f}", "", "", "", "", n, "" if pct is None else pct, tag]) for n, t, _, pct in starts]
+    rows.sort(key=lambda r: (r[0], r[1]))   # a start marker comes before samples with the same time
+    return [r[2] for r in rows]
+
+
+async def run(runs, slot, mode="clean", tag=""):
+    if slot != 19:
+        raise ValueError("Kick tests only run in slot 19")
     from bleak import BleakScanner, BleakClient
     hub = await BleakScanner.find_device_by_filter(lambda d, a: SERVICE in a.service_uuids, timeout=10)
     if hub is None:
@@ -103,15 +152,15 @@ async def run(runs, slot):
             t, pct = time.monotonic() - t0, battery.get("pct")
             if not (await request(ProgramFlowRequest(stop=False, slot=slot), ProgramFlowResponse)).success:
                 sys.exit(f"hub refused to start slot {slot}: is the test program downloaded there?")
-            if n % 2 == 0:
+            planned = stop_planned(mode, n)
+            if planned:
                 await asyncio.sleep(STOP_AFTER_S)
-                ended = "finished" if stopped.is_set() else "stopped"
             else:
                 try:
                     await asyncio.wait_for(stopped.wait(), FINISH_TIMEOUT_S)
-                    ended = "finished"
                 except asyncio.TimeoutError:
-                    ended = "timed out"
+                    pass
+            ended = end_state(planned, stopped.is_set())
             if not stopped.is_set():
                 await request(ProgramFlowRequest(stop=True, slot=slot), ProgramFlowResponse)
             starts.append((n, t, ended, pct))
@@ -122,28 +171,51 @@ async def run(runs, slot):
     log = os.path.join("test-results", time.strftime("kick-auto-%Y%m%d-%H%M%S.csv"))
     with open(log, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["t_s", "A_deg", "B_deg", "A_power", "B_power", "run_started", "battery_pct"])
-        for s in samples:
-            w.writerow([f"{s[0]:.3f}", *s[1:], "", ""])
-        for n, t, _, pct in starts:
-            w.writerow([f"{t:.3f}", "", "", "", "", n, pct])
+        w.writerow(["t_s", "A_deg", "B_deg", "A_power", "B_power", "run_started", "battery_pct", "tag"])
+        w.writerows(csv_rows(samples, starts, tag))
 
-    print("\nrun  battery  previous run   A back  B back  kick")
-    tally = {}
-    for n, t, _, pct in starts:
+    print(f"\nmode: {mode}" + (f", tag: {tag}" if tag else ""))
+    print("run  battery  this run ended   previous run     A back  A kick   B back  B kick   kick")
+    results = []
+    for n, t, ended, pct in starts:
         prev = starts[n - 2][2] if n > 1 else "none (first)"
         b = backward(samples, t)
-        kick = "no data" if b is None else "YES" if b[0] <= -KICK_DEG or b[1] >= KICK_DEG else "no"
-        print(f"{n:>3}  {pct if pct is not None else '?':>6}%  {prev:<13} " + ("    -       -  " if b is None else f"{b[0]:>6}  {b[1]:>+6}  ") + kick)
-        k = tally.setdefault(prev, [0, 0])
-        k[0] += kick == "YES"; k[1] += kick != "no data"
-    print("\nkicks by how the previous run ended:", ", ".join(f"{p}: {k}/{c}" for p, (k, c) in tally.items()))
+        results.append(b)
+        if b is None:
+            cols = "    -       -        -       -  no data"
+        else:
+            a_kick = "YES" if b[0] <= -KICK_DEG else "no"
+            b_kick = "YES" if b[1] >= KICK_DEG else "no"
+            cols = (f"{b[0]:>6}  {a_kick:<5}  {b[1]:>+6}  {b_kick:<5}  "
+                    + ("YES" if "YES" in (a_kick, b_kick) else "no"))
+        print(f"{n:>3}  {pct if pct is not None else '?':>6}%  {ended:<15}  {prev:<15}  " + cols)
+    ws = wheel_summary(results)
+    print(f"\nwheel A: kicked on {ws['A_kicks']}/{ws['runs']} starts, worst backward {ws['A_worst']} deg")
+    print(f"wheel B: kicked on {ws['B_kicks']}/{ws['runs']} starts, worst backward {ws['B_worst']:+} deg")
+    print(f"either wheel: {ws['either']}/{ws['runs']}, both wheels: {ws['both']}, "
+          f"A only: {ws['A_only']}, B only: {ws['B_only']}")
+    ends = {}
+    for _, _, ended, _ in starts:
+        ends[ended] = ends.get(ended, 0) + 1
+    print("how runs ended:", ", ".join(f"{k}: {v}" for k, v in ends.items()))
+    print("battery % is background information only.")
     print("log:", log)
+    print("To keep a log in the repo, copy it to docs/investigations/logs/ (tracked by git).")
+
+
+def parse_args(argv):
+    ap = argparse.ArgumentParser(description="Automatic kick test for slot 19 (never uploads or clears).")
+    ap.add_argument("runs", nargs="?", type=int, default=20)
+    ap.add_argument("slot", nargs="?", type=int, choices=[19], default=19)
+    ap.add_argument("--mode", choices=["clean", "alternating"], default="clean")
+    ap.add_argument("--tag", default="")
+    ap.add_argument("--after-power-on", action="store_true")
+    a = ap.parse_args(argv)
+    if a.after_power_on and not a.tag:
+        a.tag = "after-power-on"
+    return a
 
 
 if __name__ == "__main__":
-    runs = int(sys.argv[1]) if len(sys.argv) > 1 else 20
-    slot = int(sys.argv[2]) if len(sys.argv) > 2 else 19
-    if not 10 <= slot <= 19:  # 0-9 hold competition programs (coach, 2026-12-18)
-        sys.exit(f"slot {slot} refused: slots 0-9 are competition programs, use 10-19 (tests: 19)")
-    asyncio.run(run(runs, slot))
+    args = parse_args(sys.argv[1:])
+    asyncio.run(run(args.runs, args.slot, args.mode, args.tag))

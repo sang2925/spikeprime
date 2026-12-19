@@ -1,6 +1,9 @@
 """Break a robot video into timestamped image grids, to spot wheel jerks frame by frame.
-Usage: python3 tools/video_breakdown.py <video> [seconds ...] [--crop lower|full] [--fps 10]
-No seconds given: finds sudden loud sounds (start chime, clunks) and uses those times.
+Usage: python3 tools/video_breakdown.py <video> [seconds ...] [--crop lower|full] [--fps 10] [--detect audio|motion|both]
+No seconds given: finds sudden loud sounds (start chime, clunks) AND sudden visual motion spikes (short
+jumps in the picture, e.g. a wheel jerk while the robot is parked), and uses those times. Motion detection
+also works on silent clips. Each printed time says where it came from: audio, motion, audio+motion, or manual.
+--detect audio or --detect motion limits auto-detection to one source.
 Writes <video name>_frames/ next to the video: overview.png (one frame per second, full frame)
 and event_<sec>s.png (1.5 s around each time). Needs ffmpeg and ffprobe; standard library only.
 Timestamps are drawn by this script, so ffmpeg builds without drawtext work too."""
@@ -13,7 +16,11 @@ EVENT_WIDTH, OVERVIEW_WIDTH = 480, 320  # pixels per tile
 LOWER_CROP = 0.55  # --crop lower keeps the bottom 55% of the frame, where the rear wheels usually are
 AUDIO_RATE, AUDIO_STEP = 8000, 0.05  # Hz, seconds per loudness reading
 RECENT = 4  # loudness readings that make up "the level just before" (0.2 s)
-SPIKE_GAP, MAX_SPIKES = 1.0, 8  # seconds between reported spikes, spikes kept
+SPIKE_GAP, MAX_SPIKES = 1.0, 8  # seconds between reported audio spikes, audio spikes kept
+MOTION_FPS, MOTION_WIDTH = 10, 160   # frames per second and width of the small grey frames used for motion
+MOTION_MERGE_S = 0.3     # motion spikes closer than this are one event
+COMBINE_S = 0.5          # keep paired motion inside the audio event grid
+MAX_EVENTS = 12          # events kept when times are auto-detected
 LABEL_SCALE = 2
 YELLOW, BLACK = b"\xff\xe0\x00", b"\x00\x00\x00"
 FONT = {  # 5x7 pixel digits, one number per row, high bit = left pixel
@@ -121,12 +128,72 @@ def find_spikes(rms, step=AUDIO_STEP):
     return sorted(round(i * step, 2) for i in kept)
 
 
+def frame_diffs(video, fps=MOTION_FPS, width=MOTION_WIDTH):
+    """Mean absolute change (0-255) between consecutive small grey frames, one value per 1/fps s."""
+    data = run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"fps={fps},scale={width}:-2,format=gray",
+                "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+    probe = run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"fps={fps},scale={width}:-2,format=gray",
+                 "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "gray", "-"])
+    size = len(probe)
+    if size == 0:
+        return []
+    frames = [data[i:i + size] for i in range(0, len(data) - size + 1, size)]
+    return [sum(abs(a - b) for a, b in zip(frames[k - 1], frames[k])) / size for k in range(1, len(frames))]
+
+
+def find_motion_spikes(diffs, fps=MOTION_FPS):
+    """Times (s) of short, sudden jumps in the picture.
+    Steady driving or a steady camera pan gives a high change on many frames in a row, so each frame's change is
+    compared with the typical change in the 1 s around it. A jerk is a short burst that stands out from that."""
+    n = len(diffs)
+    if n < 3:
+        return []
+    half = max(2, int(round(fps * 0.5)))
+    score = []
+    for i in range(n):
+        lo, hi = max(0, i - half), min(n, i + half + 1)
+        around = sorted(diffs[lo:i] + diffs[i + 1:hi])
+        base = statistics.median(around) if around else 0
+        score.append(diffs[i] - base)
+    mid = statistics.median(score)
+    spread = statistics.median(abs(x - mid) for x in score)
+    typical = statistics.median(diffs)
+    floor = max(0.8, 0.25 * typical)   # ignore tiny changes from compression noise
+    cand = [i for i in range(n) if score[i] > mid + 6 * spread and score[i] > floor]
+    events = []   # [peak index, peak score]
+    for i in cand:
+        if events and (i - events[-1][0]) / fps < MOTION_MERGE_S:
+            if score[i] > events[-1][1]:
+                events[-1] = [i, score[i]]
+        else:
+            events.append([i, score[i]])
+    events.sort(key=lambda e: e[1], reverse=True)
+    # diffs[k] compares frame k with frame k+1, whose time is (k+1)/fps
+    return sorted(round((i + 1) / fps, 2) for i, _ in events[:MAX_EVENTS])
+
+
+def combine_events(audio, motion, gap=COMBINE_S):
+    """Pair nearby audio and motion peaks once each, closest pairs first."""
+    pairs = sorted((abs(a - m), i, j) for i, a in enumerate(audio)
+                   for j, m in enumerate(motion) if abs(a - m) <= gap)
+    used_audio, used_motion = set(), set()
+    for _, i, j in pairs:
+        if i not in used_audio and j not in used_motion:
+            used_audio.add(i)
+            used_motion.add(j)
+    out = [(t, "audio+motion" if i in used_audio else "audio") for i, t in enumerate(audio)]
+    out.extend((t, "motion") for j, t in enumerate(motion) if j not in used_motion)
+    return sorted(out)[:MAX_EVENTS]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("video", type=Path)
     parser.add_argument("seconds", nargs="*", type=float, help="event times; default: audio spikes")
     parser.add_argument("--crop", choices=["lower", "full"], default="lower", help="event grids only")
     parser.add_argument("--fps", type=float, default=10, help="event grid frames per second")
+    parser.add_argument("--detect", choices=["audio", "motion", "both"], default="both",
+                        help="auto-detect events from sound, picture motion, or both (default)")
     args = parser.parse_args()
     duration = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
                           str(args.video)]))
@@ -135,10 +202,15 @@ def main():
         parser.error(f"times outside the video (0-{duration:.1f} s): {bad}")
     out = args.video.parent / f"{args.video.stem}_frames"
     out.mkdir(exist_ok=True)
-    times = args.seconds
-    if not times:
-        times = find_spikes(loudness(args.video))
-        print("audio spikes (s):", ", ".join(f"{t:.2f}" for t in times) or "none found")
+    if args.seconds:
+        events = [(t, "manual") for t in args.seconds]
+        print("events (s, source):", ", ".join(f"{t:.2f} {src}" for t, src in events))
+    else:
+        audio = find_spikes(loudness(args.video)) if args.detect in ("audio", "both") else []
+        motion = find_motion_spikes(frame_diffs(args.video)) if args.detect in ("motion", "both") else []
+        events = combine_events(audio, motion)
+        print("events (s, source):", ", ".join(f"{t:.2f} {src}" for t, src in events) or "none found")
+    times = [t for t, _ in events]
     crop = f"crop=iw:ih*{LOWER_CROP}:0:ih*{1 - LOWER_CROP:.2f}," if args.crop == "lower" else ""
     made = [grid(out / "overview.png", args.video, 0, duration, 1, "", OVERVIEW_WIDTH, OVERVIEW_COLS)]
     for t in times:

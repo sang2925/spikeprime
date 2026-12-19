@@ -20,3 +20,5 @@ videos/
 
 # Playwright MCP logs, snapshots and screenshots
 .playwright-mcp/
+
+# Logs worth keeping go in docs/investigations/logs/ (tracked); test-results/ above is ignored
